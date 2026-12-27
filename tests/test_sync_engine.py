@@ -1,0 +1,96 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from sync_engine import SyncError, sync_folders
+
+
+class SyncFoldersTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary_directory.name)
+        self.source = self.root / "source"
+        self.destination = self.root / "destination"
+        self.source.mkdir()
+        self.destination.mkdir()
+
+    def tearDown(self) -> None:
+        self.temporary_directory.cleanup()
+
+    def test_copies_new_and_changed_files_and_skips_unchanged_files(self) -> None:
+        (self.source / "new.txt").write_text("new", encoding="utf-8")
+        (self.source / "nested").mkdir()
+        source_changed = self.source / "nested" / "changed.txt"
+        source_changed.write_text("updated", encoding="utf-8")
+        target_changed = self.destination / "nested" / "changed.txt"
+        target_changed.parent.mkdir()
+        target_changed.write_text("older", encoding="utf-8")
+        os.utime(target_changed, ns=(1_000_000_000, 1_000_000_000))
+        unchanged_source = self.source / "same.txt"
+        unchanged_target = self.destination / "same.txt"
+        unchanged_source.write_text("same", encoding="utf-8")
+        unchanged_target.write_text("same", encoding="utf-8")
+        os.utime(unchanged_target, ns=(unchanged_source.stat().st_atime_ns, unchanged_source.stat().st_mtime_ns))
+
+        result = sync_folders(self.source, self.destination)
+
+        self.assertEqual((self.destination / "new.txt").read_text(encoding="utf-8"), "new")
+        self.assertEqual(target_changed.read_text(encoding="utf-8"), "updated")
+        self.assertEqual(source_changed.stat().st_mtime_ns, target_changed.stat().st_mtime_ns)
+        self.assertEqual(result.copied, 2)
+        self.assertEqual(result.unchanged, 1)
+
+    def test_deletes_destination_only_files_and_empty_folders_by_default(self) -> None:
+        (self.source / "keep.txt").write_text("keep", encoding="utf-8")
+        (self.destination / "stale-folder").mkdir()
+        (self.destination / "stale-folder" / "stale.txt").write_text("remove", encoding="utf-8")
+        (self.destination / "stale.txt").write_text("remove", encoding="utf-8")
+
+        result = sync_folders(self.source, self.destination)
+
+        self.assertTrue((self.destination / "keep.txt").exists())
+        self.assertFalse((self.destination / "stale-folder").exists())
+        self.assertFalse((self.destination / "stale.txt").exists())
+        self.assertEqual(result.deleted_files, 2)
+        self.assertEqual(result.deleted_directories, 1)
+
+    def test_preserves_destination_only_entries_when_deletion_is_disabled(self) -> None:
+        (self.source / "keep.txt").write_text("keep", encoding="utf-8")
+        (self.destination / "extra.txt").write_text("extra", encoding="utf-8")
+
+        sync_folders(self.source, self.destination, delete_extras=False)
+
+        self.assertTrue((self.destination / "extra.txt").exists())
+        self.assertTrue((self.destination / "keep.txt").exists())
+
+    def test_rejects_type_conflict_when_deletion_is_disabled(self) -> None:
+        (self.source / "entry").mkdir()
+        (self.destination / "entry").write_text("keep", encoding="utf-8")
+
+        with self.assertRaises(SyncError):
+            sync_folders(self.source, self.destination, delete_extras=False)
+
+        self.assertTrue((self.destination / "entry").is_file())
+
+    def test_replaces_file_directory_conflicts_when_deletion_is_enabled(self) -> None:
+        (self.source / "entry").write_text("source", encoding="utf-8")
+        (self.destination / "entry" / "child.txt").parent.mkdir()
+        (self.destination / "entry" / "child.txt").write_text("extra", encoding="utf-8")
+
+        result = sync_folders(self.source, self.destination)
+
+        self.assertTrue((self.destination / "entry").is_file())
+        self.assertEqual((self.destination / "entry").read_text(encoding="utf-8"), "source")
+        self.assertEqual(result.deleted_files, 1)
+        self.assertEqual(result.deleted_directories, 1)
+
+    def test_rejects_equal_or_nested_folders(self) -> None:
+        with self.assertRaises(SyncError):
+            sync_folders(self.source, self.source)
+        with self.assertRaises(SyncError):
+            sync_folders(self.source, self.source / "inside")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,166 @@
+from __future__ import annotations
+
+import os
+import shutil
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+
+ProgressCallback = Callable[[str], None]
+
+
+class SyncError(Exception):
+    """Raised when the requested folders cannot be synchronized safely."""
+
+
+@dataclass(frozen=True)
+class SyncResult:
+    copied: int
+    unchanged: int
+    deleted_files: int
+    deleted_directories: int
+
+
+def _scan(root: Path) -> tuple[dict[str, Path], dict[str, Path]]:
+    files: dict[str, Path] = {}
+    directories: dict[str, Path] = {}
+    pending = [root]
+
+    while pending:
+        directory = pending.pop()
+        try:
+            entries = list(os.scandir(directory))
+        except OSError as exc:
+            raise SyncError(f"Nie można odczytać folderu:\n{directory}\n\n{exc}") from exc
+
+        for entry in entries:
+            path = Path(entry.path)
+            relative = path.relative_to(root)
+            key = os.path.normcase(str(relative))
+            try:
+                if entry.is_symlink():
+                    raise SyncError(f"Dowiązania symboliczne nie są obsługiwane:\n{path}")
+                if entry.is_dir(follow_symlinks=False):
+                    directories[key] = path
+                    pending.append(path)
+                elif entry.is_file(follow_symlinks=False):
+                    files[key] = path
+                else:
+                    raise SyncError(f"Nieobsługiwany typ elementu:\n{path}")
+            except OSError as exc:
+                raise SyncError(f"Nie można sprawdzić elementu:\n{path}\n\n{exc}") from exc
+
+    return files, directories
+
+
+def _is_within(child: Path, parent: Path) -> bool:
+    try:
+        child.relative_to(parent)
+        return True
+    except ValueError:
+        return False
+
+
+def sync_folders(
+    source: str | Path,
+    destination: str | Path,
+    *,
+    delete_extras: bool = True,
+    progress: ProgressCallback | None = None,
+) -> SyncResult:
+    source_path = Path(source).expanduser().resolve()
+    destination_path = Path(destination).expanduser().resolve()
+
+    if not source_path.is_dir():
+        raise SyncError(f"Folder źródłowy nie istnieje lub nie jest folderem:\n{source_path}")
+    if source_path == destination_path or _is_within(source_path, destination_path) or _is_within(
+        destination_path, source_path
+    ):
+        raise SyncError("Foldery źródłowy i docelowy nie mogą być takie same ani zawierać jeden drugiego.")
+
+    source_files, source_directories = _scan(source_path)
+    if destination_path.exists():
+        if not destination_path.is_dir():
+            raise SyncError(f"Folder docelowy nie jest folderem:\n{destination_path}")
+        destination_files, destination_directories = _scan(destination_path)
+    else:
+        destination_files, destination_directories = {}, {}
+
+    conflicts = [
+        (key, destination_files[key])
+        for key in source_directories.keys() & destination_files.keys()
+    ]
+    conflicting_directories = [
+        (key, destination_directories[key])
+        for key in source_files.keys() & destination_directories.keys()
+    ]
+    if (conflicts or conflicting_directories) and not delete_extras:
+        conflict_path = (conflicts + conflicting_directories)[0][1]
+        raise SyncError(
+            "Nie można zsynchronizować elementów o różnych typach, gdy usuwanie jest wyłączone:\n"
+            f"{conflict_path}"
+        )
+
+    if progress:
+        progress("Przygotowywanie folderu docelowego...")
+    destination_path.mkdir(parents=True, exist_ok=True)
+
+    deleted_files = 0
+    deleted_directories = 0
+
+    # Resolve file/directory name conflicts before creating or copying source entries.
+    for _key, path in conflicts:
+        path.unlink()
+        deleted_files += 1
+    for key, path in sorted(conflicting_directories, key=lambda item: len(item[1].parts), reverse=True):
+        prefix = key + os.sep
+        deleted_files += sum(
+            1 for item_key in destination_files
+            if item_key == key or item_key.startswith(prefix)
+        )
+        deleted_directories += sum(
+            1 for item_key in destination_directories
+            if item_key == key or item_key.startswith(prefix)
+        )
+        shutil.rmtree(path)
+
+    for key in sorted(source_directories, key=lambda item: (item.count(os.sep), item)):
+        target_directory = destination_path / source_directories[key].relative_to(source_path)
+        target_directory.mkdir(parents=True, exist_ok=True)
+
+    copied = 0
+    unchanged = 0
+    for index, (key, source_file) in enumerate(sorted(source_files.items())):
+        target_file = destination_path / source_file.relative_to(source_path)
+        if progress:
+            progress(f"Kopiowanie: {source_file.name} ({index + 1}/{len(source_files)})")
+        if target_file.is_file():
+            source_stat = source_file.stat()
+            target_stat = target_file.stat()
+            if source_stat.st_size == target_stat.st_size and source_stat.st_mtime_ns == target_stat.st_mtime_ns:
+                unchanged += 1
+                continue
+        target_file.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source_file, target_file)
+        copied += 1
+
+    if delete_extras:
+        for key, path in destination_files.items():
+            if key not in source_files and key not in source_directories:
+                if path.exists():
+                    path.unlink()
+                    deleted_files += 1
+
+        extra_directories = [
+            path for key, path in destination_directories.items()
+            if key not in source_directories and key not in source_files
+        ]
+        for path in sorted(extra_directories, key=lambda item: len(item.parts), reverse=True):
+            if path.exists():
+                path.rmdir()
+                deleted_directories += 1
+
+    if progress:
+        progress("Synchronizacja zakończona.")
+    return SyncResult(copied, unchanged, deleted_files, deleted_directories)

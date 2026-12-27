@@ -1,2 +1,39 @@
 # SyncTool
-Simple tool to synchronize folders
+
+Lekkie narzędzie okienkowe do synchronizacji folderów w systemie Windows. Folder A jest źródłem (master), a folder B kopią (slave).
+
+## Działanie
+
+- Nowe i zmienione pliki z A są kopiowane do B; niezmienione pliki są pomijane.
+- Daty modyfikacji plików są zachowywane.
+- Domyślnie włączone usuwanie usuwa z B pliki i foldery, których nie ma w A. Opcję można wyłączyć przed synchronizacją.
+- Przed rozpoczęciem synchronizacji aplikacja wyświetla potwierdzenie, w tym informację o usuwaniu.
+- Foldery A i B nie mogą być takie same ani jeden zawierać drugiego.
+- Dowiązania symboliczne i inne nietypowe elementy systemu plików nie są obsługiwane; ich wykrycie przerwie synchronizację z komunikatem.
+- Nazwane pary folderów można zapisywać, wybierać z listy i usuwać. Lista jest przechowywana w `%APPDATA%\SyncTool\profiles.json`.
+
+Porównanie plików używa rozmiaru i czasu modyfikacji. Jeśli oba są takie same, plik jest pomijany.
+
+## Uruchomienie z kodu
+
+Wymagany jest Python 3 z Tkinterem:
+
+```powershell
+py -3 app.py
+```
+
+Testy synchronizacji:
+
+```powershell
+py -3 -m unittest discover -s tests -v
+```
+
+## Budowanie pliku EXE
+
+Na Windowsie z zainstalowanym Pythonem i Tkinterem uruchom `build.bat`. Skrypt doinstaluje PyInstaller i utworzy samodzielny plik okienkowy:
+
+```text
+dist\SyncTool.exe
+```
+
+Gotowego EXE nie trzeba uruchamiać przez konsolę ani instalować osobno Pythona na komputerze docelowym.
