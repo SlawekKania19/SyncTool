@@ -8,6 +8,7 @@ Lekkie narzędzie okienkowe do synchronizacji folderów w systemie Windows. Fold
 - Daty modyfikacji plików są zachowywane.
 - Domyślnie włączone usuwanie usuwa z B pliki i foldery, których nie ma w A. Opcję można wyłączyć przed synchronizacją.
 - Przed rozpoczęciem synchronizacji aplikacja wyświetla potwierdzenie, w tym informację o usuwaniu.
+- Podczas synchronizacji widoczny jest pasek aktywności, a komunikat pokazuje etap, procent przetworzonych plików oraz liczbę skopiowanych i niezmienionych plików.
 - Foldery A i B nie mogą być takie same ani jeden zawierać drugiego.
 - Dowiązania symboliczne i inne nietypowe elementy systemu plików nie są obsługiwane; ich wykrycie przerwie synchronizację z komunikatem.
 - Niedostępne podfoldery i elementy są pomijane, a synchronizacja pozostałej części jest kontynuowana. Aplikacja wyświetli ich listę, a odpowiadająca im zawartość w B nie zostanie usunięta.

@@ -76,8 +76,10 @@ class SyncToolApp:
         self.sync_button.grid(row=6, column=0, columnspan=3, sticky="ew", ipady=5)
 
         ttk.Separator(frame).grid(row=7, column=0, columnspan=3, sticky="ew", pady=12)
+        self.progress_bar = ttk.Progressbar(frame, mode="indeterminate")
+        self.progress_bar.grid(row=8, column=0, columnspan=3, sticky="ew", pady=(0, 8))
         ttk.Label(frame, textvariable=self.status_var, wraplength=700).grid(
-            row=8, column=0, columnspan=3, sticky="w"
+            row=9, column=0, columnspan=3, sticky="w"
         )
 
     def _load_profiles(self) -> None:
@@ -211,6 +213,7 @@ class SyncToolApp:
 
         self.sync_button.configure(state="disabled")
         self.status_var.set("Rozpoczynanie synchronizacji...")
+        self.progress_bar.start(10)
         worker = threading.Thread(
             target=self._sync_worker,
             args=(source, destination, delete_extras),
@@ -233,11 +236,13 @@ class SyncToolApp:
 
     def _sync_failed(self, error: str) -> None:
         self.sync_button.configure(state="normal")
+        self.progress_bar.stop()
         self.status_var.set("Synchronizacja nie została zakończona.")
         messagebox.showerror("Błąd synchronizacji", error, parent=self.root)
 
     def _sync_finished(self, result: SyncResult) -> None:
         self.sync_button.configure(state="normal")
+        self.progress_bar.stop()
         summary = (
             f"Skopiowane/zmienione pliki: {result.copied}\n"
             f"Bez zmian: {result.unchanged}\n"

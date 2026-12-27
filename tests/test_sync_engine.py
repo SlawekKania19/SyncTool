@@ -43,6 +43,17 @@ class SyncFoldersTests(unittest.TestCase):
         self.assertEqual(result.copied, 2)
         self.assertEqual(result.unchanged, 1)
 
+    def test_reports_file_count_and_percentage_as_sync_progress(self) -> None:
+        (self.source / "first.txt").write_text("first", encoding="utf-8")
+        (self.source / "second.txt").write_text("second", encoding="utf-8")
+        messages: list[str] = []
+
+        sync_folders(self.source, self.destination, progress=messages.append)
+
+        self.assertTrue(any("Pliki: 0/2 (0%)" in message for message in messages))
+        self.assertTrue(any("Pliki: 1/2 (50%)" in message for message in messages))
+        self.assertTrue(any("Pliki: 2/2 (100%)" in message for message in messages))
+
     def test_deletes_destination_only_files_and_empty_folders_by_default(self) -> None:
         (self.source / "keep.txt").write_text("keep", encoding="utf-8")
         (self.destination / "stale-folder").mkdir()

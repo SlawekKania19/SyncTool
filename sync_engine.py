@@ -99,14 +99,18 @@ def sync_folders(
     ):
         raise SyncError("Foldery źródłowy i docelowy nie mogą być takie same ani zawierać jeden drugiego.")
 
+    if progress:
+        progress("Skanowanie folderu źródłowego...")
     source_files, source_directories, source_inaccessible = _scan(source_path)
     if destination_path.exists():
         if not destination_path.is_dir():
             raise SyncError(f"Folder docelowy nie jest folderem:\n{destination_path}")
+        if progress:
+            progress("Skanowanie folderu docelowego...")
         destination_files, destination_directories, destination_inaccessible = _scan(destination_path)
     else:
         destination_files, destination_directories = {}, {}
-        destination_inaccessible = set()
+        destination_inaccessible = {}
     inaccessible = set(source_inaccessible) | set(destination_inaccessible)
 
     conflicts = [
@@ -140,8 +144,15 @@ def sync_folders(
             f"{inaccessible_conflicts[0][1]}"
         )
 
+    eligible_source_files = [
+        (key, path) for key, path in source_files.items()
+        if not _intersects_inaccessible(key, inaccessible)
+    ]
     if progress:
-        progress("Przygotowywanie folderu docelowego...")
+        progress(
+            f"Przygotowywanie folderu docelowego... "
+            f"Plików do sprawdzenia: {len(eligible_source_files)}."
+        )
     destination_path.mkdir(parents=True, exist_ok=True)
 
     deleted_files = 0
@@ -171,14 +182,16 @@ def sync_folders(
 
     copied = 0
     unchanged = 0
-    eligible_source_files = [
-        (key, path) for key, path in source_files.items()
-        if not _intersects_inaccessible(key, inaccessible)
-    ]
     for index, (key, source_file) in enumerate(sorted(eligible_source_files)):
         target_file = destination_path / source_file.relative_to(source_path)
         if progress:
-            progress(f"Kopiowanie: {source_file.name} ({index + 1}/{len(eligible_source_files)})")
+            total = len(eligible_source_files)
+            percent = index * 100 // total
+            progress(
+                f"Pliki: {index}/{total} ({percent}%) | "
+                f"skopiowano: {copied}, bez zmian: {unchanged} | "
+                f"teraz: {source_file.name}"
+            )
         if target_file.is_file():
             source_stat = source_file.stat()
             target_stat = target_file.stat()
@@ -189,7 +202,19 @@ def sync_folders(
         shutil.copy2(source_file, target_file)
         copied += 1
 
+    if progress:
+        if eligible_source_files:
+            total = len(eligible_source_files)
+            progress(
+                f"Pliki: {total}/{total} (100%) | "
+                f"skopiowano: {copied}, bez zmian: {unchanged}."
+            )
+        else:
+            progress("Brak dostępnych plików do synchronizacji.")
+
     if delete_extras:
+        if progress:
+            progress("Usuwanie elementów, których nie ma w folderze źródłowym...")
         for key, path in destination_files.items():
             if (
                 key not in source_files
