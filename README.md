@@ -10,6 +10,7 @@ Lekkie narzędzie okienkowe do synchronizacji folderów w systemie Windows. Fold
 - Przed rozpoczęciem synchronizacji aplikacja wyświetla potwierdzenie, w tym informację o usuwaniu.
 - Foldery A i B nie mogą być takie same ani jeden zawierać drugiego.
 - Dowiązania symboliczne i inne nietypowe elementy systemu plików nie są obsługiwane; ich wykrycie przerwie synchronizację z komunikatem.
+- Niedostępne podfoldery i elementy są pomijane, a synchronizacja pozostałej części jest kontynuowana. Aplikacja wyświetli ich listę, a odpowiadająca im zawartość w B nie zostanie usunięta.
 - Nazwane pary folderów można zapisywać, wybierać z listy i usuwać. Lista jest przechowywana w `%APPDATA%\SyncTool\profiles.json`.
 
 Porównanie plików używa rozmiaru i czasu modyfikacji. Jeśli oba są takie same, plik jest pomijany.

@@ -2,7 +2,9 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+import sync_engine
 from sync_engine import SyncError, sync_folders
 
 
@@ -84,6 +86,53 @@ class SyncFoldersTests(unittest.TestCase):
         self.assertEqual((self.destination / "entry").read_text(encoding="utf-8"), "source")
         self.assertEqual(result.deleted_files, 1)
         self.assertEqual(result.deleted_directories, 1)
+
+    def test_skips_inaccessible_source_folder_without_deleting_its_destination_contents(self) -> None:
+        inaccessible_source = self.source / "Moje wideo"
+        inaccessible_source.mkdir()
+        (inaccessible_source / "private.txt").write_text("private", encoding="utf-8")
+        inaccessible_destination = self.destination / "Moje wideo"
+        inaccessible_destination.mkdir()
+        (inaccessible_destination / "keep.txt").write_text("keep", encoding="utf-8")
+        (self.destination / "stale.txt").write_text("remove", encoding="utf-8")
+        (self.source / "available.txt").write_text("copy", encoding="utf-8")
+
+        original_scandir = os.scandir
+
+        def scandir(path: str | os.PathLike[str]):
+            if Path(path) == inaccessible_source:
+                raise PermissionError(5, "Access is denied", str(path))
+            return original_scandir(path)
+
+        with patch.object(sync_engine.os, "scandir", side_effect=scandir):
+            result = sync_folders(self.source, self.destination)
+
+        self.assertEqual((self.destination / "available.txt").read_text(encoding="utf-8"), "copy")
+        self.assertTrue((inaccessible_destination / "keep.txt").exists())
+        self.assertFalse((self.destination / "stale.txt").exists())
+        self.assertEqual(result.skipped_access_denied, ("A: Moje wideo",))
+
+    def test_skips_inaccessible_destination_folder_and_reports_it(self) -> None:
+        inaccessible_destination = self.destination / "Moje wideo"
+        inaccessible_destination.mkdir()
+        (inaccessible_destination / "keep.txt").write_text("keep", encoding="utf-8")
+        (self.source / "Moje wideo").mkdir()
+        (self.source / "Moje wideo" / "new.txt").write_text("new", encoding="utf-8")
+        (self.source / "available.txt").write_text("copy", encoding="utf-8")
+
+        original_scandir = os.scandir
+
+        def scandir(path: str | os.PathLike[str]):
+            if Path(path) == inaccessible_destination:
+                raise PermissionError(5, "Access is denied", str(path))
+            return original_scandir(path)
+
+        with patch.object(sync_engine.os, "scandir", side_effect=scandir):
+            result = sync_folders(self.source, self.destination)
+
+        self.assertEqual((self.destination / "available.txt").read_text(encoding="utf-8"), "copy")
+        self.assertFalse((inaccessible_destination / "new.txt").exists())
+        self.assertEqual(result.skipped_access_denied, ("B: Moje wideo",))
 
     def test_rejects_equal_or_nested_folders(self) -> None:
         with self.assertRaises(SyncError):

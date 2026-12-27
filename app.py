@@ -244,6 +244,12 @@ class SyncToolApp:
             f"Usunięte pliki: {result.deleted_files}\n"
             f"Usunięte foldery: {result.deleted_directories}"
         )
+        if result.skipped_access_denied:
+            summary += (
+                "\n\nPominięte ścieżki bez dostępu "
+                "(ich zawartość w B nie została usunięta):\n"
+                + "\n".join(result.skipped_access_denied)
+            )
         self.status_var.set("Synchronizacja zakończona. " + summary.replace("\n", " | "))
         messagebox.showinfo("Synchronizacja zakończona", summary, parent=self.root)
 
