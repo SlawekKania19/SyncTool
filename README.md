@@ -15,6 +15,8 @@ Lekkie narzędzie okienkowe do synchronizacji folderów w systemie Windows. Fold
 - Nazwane pary folderów można zapisywać, wybierać z listy i usuwać. Lista jest przechowywana w `%APPDATA%\SyncTool\profiles.json`.
 
 Porównanie plików używa rozmiaru i czasu modyfikacji. Jeśli oba są takie same, plik jest pomijany.
+Skanowanie obu folderów odbywa się równolegle, a aktualizacje interfejsu są ograniczane dla dużych zestawów plików,
+aby porównywanie wielu tysięcy elementów nie blokowało aplikacji komunikatami o każdym pliku.
 
 ## Uruchomienie z kodu
 

@@ -237,6 +237,9 @@ class SyncToolApp:
     def _sync_failed(self, error: str) -> None:
         self.sync_button.configure(state="normal")
         self.progress_bar.stop()
+        last_progress = self.status_var.get()
+        if last_progress and last_progress != "Rozpoczynanie synchronizacji...":
+            error += f"\n\nOstatni etap: {last_progress}"
         self.status_var.set("Synchronizacja nie została zakończona.")
         messagebox.showerror("Błąd synchronizacji", error, parent=self.root)
 

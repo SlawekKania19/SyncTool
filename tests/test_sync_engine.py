@@ -54,6 +54,19 @@ class SyncFoldersTests(unittest.TestCase):
         self.assertTrue(any("Pliki: 1/2 (50%)" in message for message in messages))
         self.assertTrue(any("Pliki: 2/2 (100%)" in message for message in messages))
 
+    def test_copy_error_reports_source_and_destination_paths(self) -> None:
+        source_file = self.source / "missing-at-copy.txt"
+        source_file.write_text("data", encoding="utf-8")
+        destination_file = self.destination / source_file.name
+        failure = FileNotFoundError(2, "The system cannot find the file specified", str(source_file))
+
+        with patch.object(sync_engine.shutil, "copy2", side_effect=failure):
+            with self.assertRaisesRegex(SyncError, "Nie można skopiować pliku") as error:
+                sync_folders(self.source, self.destination)
+
+        self.assertIn(str(source_file), str(error.exception))
+        self.assertIn(str(destination_file), str(error.exception))
+
     def test_deletes_destination_only_files_and_empty_folders_by_default(self) -> None:
         (self.source / "keep.txt").write_text("keep", encoding="utf-8")
         (self.destination / "stale-folder").mkdir()
